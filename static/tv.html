@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08130e">
+  <meta name="google" content="notranslate">
+  <title>AI Poker Night</title>
+  <meta name="description" content="Six poker legends, lightly parodied and played by AI, battle at one No-Limit Hold'em table. You see every card; they don't.">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/tv.css?v=__V__">
+  <link rel="stylesheet" href="/static/tv-tour.css?v=__V__">
+  <link rel="stylesheet" href="/static/tv-fx.css?v=__V__">
+  <!-- ?lang=ru — русская версия: язык страницы и заголовок до первой отрисовки. -->
+  <script src="/static/tv-ru.js?v=__V__"></script>
+</head>
+<body>
+  <div id="stage">
+    <main class="table-area">
+      <div class="rail"><div class="felt"></div></div>
+      <div id="stacks"></div>
+      <div class="center">
+        <div class="pot" id="pot"></div>
+        <div class="board" id="board"></div>
+        <div class="result" id="result"></div>
+      </div>
+      <div id="seats"></div>
+      <div id="bets"></div>
+      <div class="dealer" id="dealer">D</div>
+      <div class="overlay" id="overlay"></div>
+    </main>
+    <header class="bug" id="bug">
+      <div class="logo">♠</div>
+      <div class="txt">
+        <div class="ev"><span id="bug-title">AI Poker Night</span><span class="lvl" id="bug-level"></span></div>
+        <div class="lv" id="meta"></div>
+      </div>
+    </header>
+    <div class="corner">
+      <span class="live" id="live">● LIVE</span>
+      <button id="sound" class="sound" hidden>🔇 Tap for commentary</button>
+    </div>
+    <aside class="sidecard" id="sidecard"></aside>
+    <footer class="booth" id="booth"></footer>
+    <div class="sub" id="caption"></div>
+  </div>
+  <script src="/static/tv.js?v=__V__"></script>
+  <script src="/static/tv-faces.js?v=__V__"></script>
+  <script src="/static/tv-sound.js?v=__V__"></script>
+  <script src="/static/tv-tour.js?v=__V__"></script>
+  <script src="/static/tv-fx.js?v=__V__"></script>
+</body>
+</html>

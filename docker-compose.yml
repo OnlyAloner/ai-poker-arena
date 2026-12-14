@@ -1,0 +1,257 @@
+services:
+  poker:
+    build: .
+    image: poker:local
+    container_name: poker
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file: .env
+    environment:
+      POKER_DATA_DIR: /data
+    ports:
+      - "127.0.0.1:8799:8080"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Агенты ИИ-арены: ходят за модели через OpenRouter (arena/agents.py). Играют,
+  # только пока стол кто-то смотрит (трансляция или страница /tv).
+  arena:
+    build: arena
+    image: poker-arena:local
+    container_name: poker-arena
+    restart: unless-stopped
+    user: "1000:1000"
+    depends_on: [poker]
+    environment:
+      POKER_URL: http://poker:8080
+      POKER_ARENA_KEY: ${POKER_ARENA_KEY:-}
+      POKER_OPENROUTER_KEY: ${POKER_OPENROUTER_KEY:-}
+      ARENA_DAY_USD: ${ARENA_DAY_USD:-2}
+      ARENA_RESERVE_USD: ${ARENA_RESERVE_USD:-1.5}
+      # Будка комментаторов (arena/booth.py): слова Norman и Kara пишет Claude по
+      # подписке хозяина — окно общее с мостом и Verbose, отсюда потолки заходов.
+      # 0 — только шаблоны. Крутится правкой .env и `docker compose up -d arena`.
+      ARENA_BOOTH: ${ARENA_BOOTH:-1}
+      ARENA_BOOTH_MODEL: ${ARENA_BOOTH_MODEL:-sonnet}
+      ARENA_BOOTH_PER_HOUR: ${ARENA_BOOTH_PER_HOUR:-400}
+      ARENA_BOOTH_PER_DAY: ${ARENA_BOOTH_PER_DAY:-4000}
+      # Голос с интонацией (сервис tts ниже); пусто — только Kokoro на процессоре.
+      ARENA_TTS_URL: ${ARENA_TTS_URL-http://tts:8000}
+      HOME: /home/app
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+    volumes:
+      - ./data/arena:/data
+      # CLI модели; вход — долгий CLAUDE_CODE_OAUTH_TOKEN из окружения (как у
+      # контейнеров моста, ~/.claude-token). Файл .credentials.json с 11.10 пустой.
+      - ${HOME}/.local/bin/claude:/usr/local/bin/claude:ro
+      - arena-home:/home/app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/data/heartbeat') > 60)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Русская дорожка эфира (/tv?lang=ru): тот же стол, свои комментаторы по-русски
+  # (arena/dub.py). За стол не садится и ходов не решает — читает у arena тильт,
+  # настроение и обдумываемый ход (./data/arena только на чтение), пишет своё в
+  # ./data/arena/ru. Будка — свой промпт и свой счёт заходов, голос — русский
+  # Chatterbox в tts. Никто не смотрит /tv?lang=ru — молчит и модель не зовёт.
+  arena-ru:
+    image: poker-arena:local
+    container_name: poker-arena-ru
+    restart: unless-stopped
+    user: "1000:1000"
+    depends_on: [poker, arena]
+    command: ["python", "dub.py"]
+    environment:
+      POKER_URL: http://poker:8080
+      POKER_ARENA_KEY: ${POKER_ARENA_KEY:-}
+      ARENA_LANG: ru
+      ARENA_SHARED: /shared
+      ARENA_BOOTH: ${ARENA_BOOTH_RU:-1}
+      ARENA_BOOTH_MODEL: ${ARENA_BOOTH_MODEL:-sonnet}
+      ARENA_BOOTH_PER_HOUR: ${ARENA_BOOTH_RU_PER_HOUR:-300}
+      ARENA_BOOTH_PER_DAY: ${ARENA_BOOTH_RU_PER_DAY:-3000}
+      ARENA_TTS_URL: ${ARENA_TTS_URL-http://tts:8000}
+      HOME: /home/app
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+    volumes:
+      - ./data/arena/ru:/data
+      - ./data/arena:/shared:ro
+      - ${HOME}/.local/bin/claude:/usr/local/bin/claude:ro
+      - arena-ru-home:/home/app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/data/heartbeat') > 60)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Клипы Twitch (arena/clips.py): Jev судит хайп каждой раздачи, лучшие — клипом на
+  # канале эфира, ссылка — в Telegram через выход моста. Вход в Twitch — сам (device
+  # flow): есть TWITCH_CLIENT_ID, а токенов нет — шлёт в Telegram ссылку с кодом.
+  clips:
+    image: poker-arena:local
+    container_name: poker-clips
+    restart: unless-stopped
+    user: "1000:1000"
+    # Без depends_on: poker читает весь .env, и `up clips` после правки .env (страница
+    # токенов) пересоздал бы и сервер — прерванная раздача отменяется. Стол ждём сами.
+    command: ["python", "clips.py"]
+    environment:
+      POKER_URL: http://poker:8080
+      POKER_ARENA_KEY: ${POKER_ARENA_KEY:-}
+      POKER_OPENROUTER_KEY: ${POKER_OPENROUTER_KEY:-}
+      TWITCH_CLIENT_ID: ${TWITCH_CLIENT_ID:-}
+      TWITCH_CHANNEL: ${TWITCH_CHANNEL:-io_dealer}
+      CLIPS_TOP: ${CLIPS_TOP:-}
+      CLIPS_MIN_HYPE: ${CLIPS_MIN_HYPE:-}
+      CLIPS_PER_DAY: ${CLIPS_PER_DAY:-}
+      CLIPS_LAG: ${CLIPS_LAG:-}
+      CLIPS_DRY: ${CLIPS_DRY:-}
+      CLIPS_CHAT: ${CLIPS_CHAT:-}
+      CLIPS_THREAD: ${CLIPS_THREAD:-}
+    volumes:
+      - ./data/clips:/data
+      # Выход моста в Telegram: каталог, а не сокет — мост на выкатке пересоздаёт файл сокета.
+      - ${HOME}/.claude/tgc-gate:/run/tgc-gate
+      - ${HOME}/.claude/lib:/opt/tglib:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/data/heartbeat') > 60)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Голос комментаторов с интонацией: Chatterbox-Turbo на видеокарте (tts/server.py).
+  # Карта — через CDI, демон docker не трогали. Лежит — арена говорит голосом Kokoro.
+  tts:
+    build: tts
+    image: poker-tts:local
+    container_name: poker-tts
+    restart: unless-stopped
+    user: "1000:1000"
+    devices:
+      - nvidia.com/gpu=all
+    volumes:
+      - ./tts/models:/models:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Эфир арены: Chromium снимает /tv, ffmpeg отдаёт поток в MediaMTX, оттуда —
+  # ссылка с плеером (HLS) и площадки, у которых есть ключ (tv/run.sh). Без
+  # ключей захват спит и просыпается с первым зрителем ссылки. С 25.09 эфир на
+  # площадки снимает VPS (relay/, контейнер poker-air), ключи здесь не нужны:
+  # домашний Wi-Fi поток не держал. Вернуть эфир домой — ключи в environment и
+  # TV_RELAY (раздаёт poker-relay на VPS), а poker-air на VPS погасить.
+  tv: &tv
+    build: tv
+    image: poker-tv:local
+    container_name: poker-tv
+    restart: unless-stopped
+    depends_on: [poker]
+    # Захват гаснет и поднимается по зрителям, а PID 1 здесь — MediaMTX: осиротевших
+    # детей Chromium прибирает tini.
+    init: true
+    shm_size: 512m
+    ports:
+      - "127.0.0.1:8800:8080"
+    environment:
+      TV_URL: http://poker:8080/tv
+      TV_LANG: en
+      TV_SIZE: ${TV_SIZE:-1280x720}
+      TV_KBPS: ${TV_KBPS:-2000}
+      TV_ALWAYS: ${TV_ALWAYS:-}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Сервер покера для эфира на VPS: порт 8799 на адресе дома в туннеле, пускает
+  # только VPS (10.10.0.1; то же правило в /etc/wireguard/wg0-guard.nft). Сеть
+  # хоста — чтобы занять 10.10.0.2; пока wg0 не поднят, socat падает и docker
+  # поднимает его заново.
+  feed:
+    image: alpine/socat
+    container_name: poker-feed
+    restart: unless-stopped
+    network_mode: host
+    command: TCP-LISTEN:8799,bind=10.10.0.2,reuseaddr,fork,range=10.10.0.1/32 TCP:127.0.0.1:8799
+    healthcheck:
+      test: ["CMD", "nc", "-z", "10.10.0.2", "8799"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"
+
+  # Русская версия эфира (/tv?lang=ru): та же сборка, свои ключи и ссылка.
+  # Профиль ru — общий `docker compose up -d` её не поднимает.
+  tv-ru:
+    <<: *tv
+    container_name: poker-tv-ru
+    profiles: [ru]
+    ports:
+      - "127.0.0.1:8801:8080"
+    environment:
+      TV_URL: http://poker:8080/tv?lang=ru
+      TV_LANG: ru
+      TV_SIZE: ${TV_SIZE:-1280x720}
+      TV_KBPS: ${TV_KBPS:-2000}
+      TV_ALWAYS: ${TV_ALWAYS_RU:-}
+      YOUTUBE_STREAM_KEY: ${YOUTUBE_STREAM_KEY_RU:-}
+      TWITCH_STREAM_KEY: ${TWITCH_STREAM_KEY_RU:-}
+      KICK_STREAM_KEY: ${KICK_STREAM_KEY_RU:-}
+      TV_RELAY: ${TV_RELAY-srt://10.10.0.1:8890}
+      TV_RELAY_PATH: tv-ru
+
+volumes:
+  # Дом CLI модели в контейнере арены: кэш и учётка без почты хозяина (booth.hide_owner).
+  arena-home:
+  arena-ru-home:

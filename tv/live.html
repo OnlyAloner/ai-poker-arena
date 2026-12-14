@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{title}}</title>
+<meta name="description" content="{{about}}">
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{about}}">
+<meta property="og:image" content="{{origin}}/poster.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07090c">
+<style>
+  html, body { margin: 0; height: 100%; background: #07090c; color: #f2f4f7; overflow: hidden;
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #veil { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; align-items: center;
+    justify-content: center; text-align: center; background: rgba(7,9,12,.72); transition: opacity .3s; }
+  #veil.gone { opacity: 0; pointer-events: none; }
+  #veil h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  #note { color: #aab2bd; min-height: 1.4em; }
+  .spin { width: 34px; height: 34px; border: 3px solid rgba(255,255,255,.18); border-top-color: #fff;
+    border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  /* Сверху по центру: углы кадра заняты значком турнира и LIVE, низ — субтитрами. */
+  #sound { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); display: none;
+    align-items: center; gap: 10px; border: 0; border-radius: 999px; padding: 14px 22px; cursor: pointer;
+    background: #fff; color: #07090c; font: 600 16px/1 system-ui, -apple-system, sans-serif;
+    box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+  #sound.on { display: flex; }
+  #sound svg { width: 22px; height: 22px; }
+</style>
+</head>
+<body>
+<div id="stage"><video id="v" playsinline controls></video></div>
+<div id="veil"><div class="spin"></div><h1>{{title}}</h1><div id="note">{{starting}}</div></div>
+<button id="sound" type="button">
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+  <span>{{tap}}</span>
+</button>
+<script src="hls/hls.min.js"></script>
+<script>
+(() => {
+  const T = {{strings}};
+  const SRC = 'hls/index.m3u8';
+  const video = document.getElementById('v');
+  const veil = document.getElementById('veil');
+  const note = document.getElementById('note');
+  const sound = document.getElementById('sound');
+  let hls = null, retry = null, lastTime = 0, still = 0;
+
+  const say = (text) => { note.textContent = text; veil.classList.remove('gone'); };
+
+  // Со звуком, если браузер даст; нет — без звука и кнопка «включить звук».
+  async function play() {
+    video.muted = false;
+    try { await video.play(); sound.classList.remove('on'); return; } catch (e) {}
+    video.muted = true;
+    sound.classList.add('on');
+    try { await video.play(); } catch (e) {}
+  }
+  function unmute() {
+    video.muted = false;
+    video.volume = Math.max(video.volume, 0.8);
+    video.play().catch(() => {});
+    sound.classList.remove('on');
+  }
+  sound.addEventListener('click', unmute);
+  veil.addEventListener('click', () => { if (sound.classList.contains('on')) unmute(); });
+  video.addEventListener('volumechange', () => { if (!video.muted) sound.classList.remove('on'); });
+  video.addEventListener('playing', () => veil.classList.add('gone'));
+
+  function again(text) {
+    say(text);
+    clearTimeout(retry);
+    retry = setTimeout(attach, 3000);
+  }
+
+  function attach() {
+    if (hls) { hls.destroy(); hls = null; }
+    if (window.Hls && Hls.isSupported()) {
+      // Первый плейлист будит захват: ждём до минуты, переспрашивая.
+      hls = new Hls({ liveSyncDurationCount: 3, manifestLoadingTimeOut: 60000,
+                      manifestLoadingMaxRetry: 6, manifestLoadingRetryDelay: 2000 });
+      hls.on(Hls.Events.MANIFEST_PARSED, play);
+      hls.on(Hls.Events.ERROR, (_, d) => {
+        if (!d.fatal) return;
+        if (d.type === Hls.ErrorTypes.MEDIA_ERROR) return hls.recoverMediaError();
+        again(T.offline);
+      });
+      hls.loadSource(SRC);
+      hls.attachMedia(video);
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = SRC;
+      video.addEventListener('loadedmetadata', play, { once: true });
+    } else {
+      say(T.nohls);
+    }
+  }
+  video.addEventListener('error', () => { if (!hls) again(T.offline); });
+
+  // Картинка встала на 20 с при живой вкладке — переподключаемся.
+  setInterval(() => {
+    if (document.hidden || video.paused) { still = 0; return; }
+    if (video.currentTime === lastTime) { if (++still >= 4) { still = 0; again(T.offline); } }
+    else { still = 0; lastTime = video.currentTime; }
+  }, 5000);
+
+  attach();
+})();
+</script>
+</body>
+</html>

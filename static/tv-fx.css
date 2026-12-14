@@ -1,0 +1,172 @@
+/* Живой стол: лица персонажей (tv-faces.js), полёт карт и фишек, олл-ин,
+   тильт (tv-fx.js). */
+
+/* ------------------------------------------------------------------ лица */
+.face { position: relative; flex: none; border-radius: 50%; }
+.face svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* Без вечного покачивания: в эфире рисует процессор, и каждая бесконечная
+   анимация внутри SVG держит свой слой — на олл-ине слоёв не хватало памяти. */
+.face .f-head {
+  transform-box: view-box; transform-origin: 60px 100px;
+  transform: rotate(var(--head, 0deg)); transition: transform .45s cubic-bezier(.3, 1.4, .5, 1);
+}
+/* Веко съезжает сверху сдвигом, а не сжатием: scaleY(0) с линией края давал
+   слой бесконечной высоты, и композитору не хватало памяти на весь кадр. */
+.face .f-lid { transform: translateY(calc(var(--lid, .12) * var(--lh, 12px))); transition: transform .2s; }
+.face .f-pupil {
+  transform: translate(var(--px, 0), var(--py, 0)) scale(var(--ps, 1)); transition: transform .35s;
+}
+.face .f-brow { transform-box: fill-box; transform-origin: center; transition: transform .3s; }
+.face .f-brow-l { transform: translateY(var(--byl, 0)) rotate(var(--bal, 0deg)); }
+.face .f-brow-r { transform: translateY(var(--byr, 0)) rotate(var(--bar, 0deg)); }
+.face .f-mouth { transition: d .22s; }
+.face.talking .f-mouth, .face.talking .f-jaw { transition: none; }
+.face .f-jaw { transition: transform .22s; }
+.face .f-happy, .face .f-x, .face .f-closed { display: none; }
+.face.blink[data-eyes="open"] .f-open { display: none; }
+.face.blink[data-eyes="open"] .f-closed { display: inline; }
+.face[data-eyes="happy"] .f-open, .face[data-eyes="x"] .f-open { display: none; }
+.face[data-eyes="happy"] .f-happy, .face[data-eyes="x"] .f-x { display: inline; }
+.face[data-emo="shock"] .f-teeth, .face[data-emo="frown"] .f-teeth { opacity: .0; }
+
+/* Настроения поверх лица. */
+.face .f-fx > * { opacity: 0; transition: opacity .35s; }
+.face[data-emo="happy"] .f-blush, .face[data-emo="joy"] .f-blush, .face[data-emo="smug"] .f-blush { opacity: 1; }
+.face[data-emo="nervous"] .f-sweat { opacity: 1; animation: fsweat 1.6s ease-in infinite; }
+.face[data-emo="sad"] .f-tear { opacity: 1; animation: ftear 2.2s ease-in infinite; }
+.face[data-emo="joy"] .f-sparkle { opacity: 1; animation: ftwinkle 0.9s ease-in-out infinite alternate; }
+.face[data-emo="sleepy"] .f-zzz { opacity: 1; animation: fzzz 2.4s ease-in-out infinite; }
+.face[data-emo="busted"] .f-dizzy { opacity: 1; animation: fspin 2.4s linear infinite; transform-box: view-box; transform-origin: 60px 26px; }
+.face[data-tilt="1"] .f-flush { opacity: .35; }
+.face[data-tilt="2"] .f-flush { opacity: .7; }
+.face[data-tilt="3"] .f-flush, .face[data-emo="furious"] .f-flush { opacity: 1; }
+.face[data-tilt="2"] .f-steam { opacity: 1; animation: fsteam 2.6s ease-out infinite; }
+.face[data-tilt="3"] .f-steam, .face[data-emo="furious"] .f-steam { opacity: 1; animation: fsteam 1.3s ease-out infinite; }
+.face[data-tilt="3"] .f-vein, .face[data-emo="furious"] .f-vein { opacity: 1; animation: fthrob .6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.face[data-emo="joy"] .f-head { animation: fhop .5s ease-in-out 3; }
+.face[data-emo="furious"] .f-head, .face[data-emo="shock"] .f-bob { animation: fshake .09s linear 6; }
+@keyframes fsweat { 0% { transform: translateY(-2px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(7px); opacity: 0; } }
+@keyframes ftear { 0% { transform: translateY(0); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(9px); opacity: 0; } }
+@keyframes ftwinkle { from { opacity: .35; } to { opacity: 1; } }
+@keyframes fzzz { 0% { transform: translate(0, 2px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(4px, -6px); opacity: 0; } }
+@keyframes fspin { to { transform: rotate(360deg); } }
+@keyframes fsteam { 0% { transform: translateY(4px) scale(.6); opacity: 0; } 30% { opacity: .95; } 100% { transform: translateY(-10px) scale(1.25); opacity: 0; } }
+@keyframes fthrob { from { transform: scale(.85); } to { transform: scale(1.15); } }
+@keyframes fhop { 0%, 100% { transform: rotate(var(--head, 0deg)) translateY(0); } 50% { transform: rotate(var(--head, 0deg)) translateY(-4px); } }
+@keyframes fshake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1.6px); } 75% { transform: translateX(1.6px); } }
+
+/* ------------------------------------------------------- лица на местах */
+body.fx .seat .tag { display: none; }
+.fx-face { position: absolute; inset: 0; }
+.fx-tilt {
+  position: absolute; left: 50%; top: 58px; transform: translateX(-50%); display: none; white-space: nowrap; z-index: 5;
+  padding: 1px 6px; border-radius: 999px; font: 900 10.5px/1.25 Inter, "Noto Sans", "DejaVu Sans", sans-serif;
+  letter-spacing: .6px; text-transform: uppercase; box-shadow: 0 2px 6px rgba(0, 0, 0, .5);
+}
+.fx-tilt.lvl1 { display: block; background: #5c4a12; color: #ffe066; }
+.fx-tilt.lvl2 { display: block; background: #a33a14; color: #fff1e0; }
+.fx-tilt.lvl3 { display: block; background: #e03131; color: #fff; animation: fxpulse .7s ease-in-out infinite alternate; }
+.fx-tilt.pop { animation: fxpop .55s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes fxpulse { from { box-shadow: 0 0 0 0 rgba(224, 49, 49, .7); } to { box-shadow: 0 0 0 5px rgba(224, 49, 49, 0); } }
+@keyframes fxpop { from { transform: translateX(-50%) scale(2); } to { transform: translateX(-50%) scale(1); } }
+
+/* Комментаторы в будке: лицо поверх эмодзи. */
+body.fx .booth .cf .emo { display: none; }
+.booth .cf .face { position: absolute; inset: 0; }
+/* Фишки и карточка игрока справа: лицо вместо эмодзи. */
+.sidecard .fc .face { flex: none; }
+
+/* Тычки места: стук «чек», сброс, ставка. */
+.seat.fx-knock { animation: fxknock .42s ease-out; }
+.seat.fx-toss .cards { animation: fxtoss .5s ease-out; }
+.seat.fx-raise .plate { animation: fxraise .7s ease-out; }
+@keyframes fxknock { 0%, 30%, 60%, 100% { transform: none; } 15%, 45% { transform: translateY(2.5px); } }
+@keyframes fxtoss { 0% { transform: none; } 35% { transform: translateY(-7px) rotate(-5deg); } 100% { transform: none; } }
+@keyframes fxraise {
+  0% { box-shadow: 0 0 0 0 rgba(239, 91, 91, .9), 0 10px 28px rgba(0, 0, 0, .5); }
+  100% { box-shadow: 0 0 0 14px rgba(239, 91, 91, 0), 0 10px 28px rgba(0, 0, 0, .5); }
+}
+
+/* --------------------------------------------------------------- полёты */
+/* Нулевой размер: слой композитора не растягивается на весь кадр. */
+#fx { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; z-index: 2; pointer-events: none; }
+.fx-card {
+  position: absolute; border-radius: 6px; border: 2.5px solid #fbfbf7; box-shadow: 0 5px 12px rgba(0, 0, 0, .5);
+  background:
+    radial-gradient(circle at 50% 50%, #f4c542 0 4px, transparent 5px),
+    radial-gradient(circle at 50% 50%, transparent 0 9px, rgba(244, 197, 66, .7) 10px 11px, transparent 12px),
+    repeating-linear-gradient(45deg, #b3262b 0 3px, #9c1f24 3px 6px);
+}
+.card.fx-hide { opacity: 0 !important; animation: none !important; }
+.card.fx-flip { animation: fxflip .3s cubic-bezier(.3, 1.4, .5, 1) both; }
+.card.fx-peel { animation: fxpeel 1.7s cubic-bezier(.6, 0, .3, 1) both; }
+.card.fx-flash { animation: fxflash .7s ease-out both; }
+@keyframes fxflip { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes fxpeel { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes fxflash {
+  from { box-shadow: 0 0 0 4px #fff, 0 0 40px 14px rgba(255, 236, 153, .9); transform: scale(1.12); }
+  to { box-shadow: 0 3px 10px rgba(0, 0, 0, .45); transform: scale(1); }
+}
+
+.fx-chip {
+  position: absolute; width: 17px; height: 17px; border-radius: 50%;
+  background: radial-gradient(circle, var(--c) 0 36%, rgba(255, 255, 255, .95) 37% 44%, var(--c) 45% 100%);
+  border: 2px dashed rgba(255, 255, 255, .92); box-shadow: 0 2px 4px rgba(0, 0, 0, .55);
+}
+#fx-pile {
+  position: absolute; z-index: 2; display: flex; gap: 1px; align-items: flex-end; height: 32px;
+  transform: translate(-100%, -100%); pointer-events: none;
+}
+#fx-pile .fx-col { position: relative; width: 17px; height: 32px; }
+#fx-pile .fx-chip {
+  left: 0; width: 17px; height: 7px; border-width: 1.5px; border-radius: 50%;
+  box-shadow: 0 1.5px 0 rgba(0, 0, 0, .55), inset 0 -1px 0 rgba(0, 0, 0, .25);
+}
+#fx-pile.bump { animation: fxbump .35s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes fxbump { from { transform: translate(-100%, -100%) scale(1.18); } to { transform: translate(-100%, -100%) scale(1); } }
+
+.fx-stamp {
+  position: absolute; z-index: 3; white-space: nowrap; transform: translate(-50%, -50%) rotate(-9deg);
+  font: 900 34px/1 Inter, "Noto Sans", "DejaVu Sans", sans-serif; letter-spacing: 1.5px; padding: 5px 14px 6px;
+  border: 4px solid; border-radius: 10px; text-shadow: 0 2px 0 rgba(0, 0, 0, .45);
+  animation: fxstamp 2.6s cubic-bezier(.2, 1, .3, 1) both;
+}
+.fx-stamp.allin { color: #ffe066; border-color: #ffe066; background: rgba(150, 24, 24, .92); }
+.fx-stamp.bust { color: #ffc9c9; border-color: #ff6b6b; background: rgba(40, 6, 6, .92); }
+@keyframes fxstamp {
+  0% { transform: translate(-50%, -50%) rotate(-9deg) scale(2.6); opacity: 0; }
+  9% { transform: translate(-50%, -50%) rotate(-9deg) scale(.9); opacity: 1; }
+  15% { transform: translate(-50%, -50%) rotate(-9deg) scale(1.06); }
+  21%, 82% { transform: translate(-50%, -50%) rotate(-9deg) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -50%) rotate(-9deg) scale(1); opacity: 0; }
+}
+
+/* -------------------------------------------------------------- олл-ин */
+#fx-dim {
+  position: absolute; left: 0; top: 0; width: 1280px; height: 720px; z-index: 1; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse 560px 250px at 640px 318px, rgba(0, 0, 0, .2) 0%, rgba(0, 0, 0, .74) 100%);
+  transition: opacity .8s;
+}
+.fx-allin #fx-dim { opacity: 1; }
+.fx-allin .center { z-index: 2; }
+.fx-allin .seat.fx-in { z-index: 2; }
+.fx-allin .seat.fx-in .plate { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(244, 197, 66, .45), 0 0 34px rgba(244, 197, 66, .28); }
+.fx-allin .seat.fx-in.winner .plate { border-color: var(--green); box-shadow: 0 0 0 4px rgba(53, 194, 122, .5), 0 0 40px rgba(53, 194, 122, .35); }
+.fx-allin .seat.fx-out { opacity: .28; }
+
+#fx-eq {
+  position: absolute; left: 510px; top: 382px; width: 260px; z-index: 2; pointer-events: none;
+  padding: 6px 11px 7px; border-radius: 12px; background: rgba(6, 14, 10, .88); border: 1px solid rgba(244, 197, 66, .45);
+  opacity: 0; transform: translateY(10px); transition: opacity .5s, transform .5s;
+}
+#fx-eq.on { opacity: 1; transform: none; }
+.fx-eqhead { text-align: center; font-size: 11px; font-weight: 900; letter-spacing: 1.6px; color: var(--gold); margin-bottom: 3px; }
+.fx-eqrow { display: grid; grid-template-columns: 84px 1fr 44px; align-items: center; gap: 8px; height: 20px; }
+.fx-eqname { font-size: 13px; font-weight: 800; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-eqbar { position: relative; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.fx-eqbar i, .fx-eqbar b { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 5px; }
+.fx-eqbar i { transition: width .9s cubic-bezier(.3, 1.25, .5, 1); }
+.fx-eqbar b { background: rgba(255, 255, 255, .28); }
+.fx-eqpct { font-size: 16px; font-weight: 900; text-align: right; font-variant-numeric: tabular-nums; }
+.fx-eqrow.up .fx-eqpct { color: #9ff0c4; }
+.fx-eqrow.down .fx-eqpct { color: #ffb3b3; }

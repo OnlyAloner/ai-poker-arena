@@ -1,0 +1,61 @@
+# Эфир на VPS. Живёт в /opt/poker-relay на VPS, выкатка — relay/deploy.sh с
+# домашней машины; ключи площадок — /opt/poker-keys.env (его пишет deploy.sh).
+services:
+  # Эфир целиком здесь (с 25.09): Chromium снимает /tv с домашнего сервера покера
+  # по туннелю (10.10.0.2:8799 — poker-feed дома, сторож wg0 пускает туда только
+  # VPS), ffmpeg кодирует и раздаёт площадкам. Из дома идут только данные стола и
+  # голос (~0.17 Мбит/с по TCP): провал домашнего Wi-Fi — пауза на столе, а не
+  # обрыв эфира. Замер 25.09: 1.3 ядра из 4, ровные 30 кадров/с.
+  air:
+    build: ../tv
+    image: poker-tv:local
+    container_name: poker-air
+    restart: unless-stopped
+    init: true
+    shm_size: 512m
+    ports:
+      - "127.0.0.1:8800:8080"
+    env_file: /opt/poker-keys.env
+    environment:
+      TV_URL: http://10.10.0.2:8799/tv
+      TV_LANG: en
+      TV_SIZE: 1280x720
+      TV_KBPS: 2000
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Ретранслятор: принимает готовый поток дома (SRT по туннелю) и раздаёт
+  # площадкам. Запасной путь — дома tv с ключами и TV_RELAY; сейчас простаивает.
+  relay:
+    build:
+      context: ..
+      dockerfile: relay/Dockerfile
+    image: poker-relay:local
+    container_name: poker-relay
+    restart: unless-stopped
+    init: true
+    # Слушает только адрес в туннеле (RELAY_ADDR), так что сеть хоста.
+    network_mode: host
+    environment:
+      RELAY_ADDR: 10.10.0.1
+      RELAY_FROM: 10.10.0.2
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9997/v3/paths/list"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,0 +1,85 @@
+# Сервис покера на userver. Настройки игры — в окружении (см. src/service.hpp).
+components_manager:
+    task_processors:
+        main-task-processor:
+            worker_threads: 4
+        fs-task-processor:
+            worker_threads: 2
+    default_task_processor: main-task-processor
+    coro_pool:
+        initial_size: 200
+        max_size: 5000
+        # userfaultfd в контейнере закрыт — монитор стека только шумит
+        stack_usage_monitor_enabled: false
+
+    components:
+        server:
+            listener:
+                port: 8080
+                task_processor: main-task-processor
+        logging:
+            fs-task-processor: fs-task-processor
+            loggers:
+                default:
+                    file_path: '@stderr'
+                    level: warning
+                    overflow_behavior: discard
+
+        testsuite-support: {}
+        dns-client:
+            fs-task-processor: fs-task-processor
+        http-client:
+        http-client-core:
+            fs-task-processor: fs-task-processor
+            user-agent: poker/1.0
+
+        poker:
+            fs-task-processor: fs-task-processor
+
+        handler-ping:
+            path: /ping
+            method: GET
+            task_processor: main-task-processor
+            throttling_enabled: false
+            url_trailing_slash: strict-match
+
+        handler-static-root:
+            path: /
+            method: GET
+            task_processor: main-task-processor
+            dir: /app/static
+        handler-static:
+            path: /static/{file}
+            method: GET
+            task_processor: main-task-processor
+            dir: /app/static
+        # Картинка для трансляции арены ИИ (её снимает контейнер tv).
+        handler-static-tv:
+            path: /tv
+            method: GET
+            task_processor: main-task-processor
+            dir: /app/static
+
+        handler-api:
+            path: /api/{action}
+            method: GET,POST
+            task_processor: main-task-processor
+        handler-api-auth:
+            path: /api/auth/{method}
+            method: POST
+            task_processor: main-task-processor
+        handler-api-arena:
+            path: /api/arena/{method}
+            method: GET,POST
+            task_processor: main-task-processor
+        handler-auth-link:
+            path: /auth/link
+            method: GET
+            task_processor: main-task-processor
+
+        handler-ws:
+            path: /ws
+            method: GET
+            task_processor: main-task-processor
+            max-remote-payload: 16384
+            fragment-size: 65536

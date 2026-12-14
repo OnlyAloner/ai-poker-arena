@@ -1,0 +1,12 @@
+build*/
+.env
+data/
+__pycache__/
+tts/models/
+tts/out/
+reels/
+screens/.comments.lock
+screens/.imagine.lock
+arch/.comments.lock
+.poll.lock
+.history/

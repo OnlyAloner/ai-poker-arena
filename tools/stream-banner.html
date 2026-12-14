@@ -1,0 +1,119 @@
+<!doctype html>
+<!-- Баннер канала poker_io на Kick: 1280×700 (меньше Kick не берёт), стол сверху,
+     по бокам комментаторы, вокруг шесть персонажей, в центре название и борд.
+     Рисует tools/stream-banner.mjs → assets/stream-banner-kick.png (×2).
+     Kick режет баннер по-разному на разных экранах: всё, что надо прочесть, —
+     в средней полосе по высоте (y 210–490); персонажи сверху и снизу — фон.
+     Своих адресов на баннере нет (эфир только на площадках). -->
+<meta charset="utf-8">
+<link rel="stylesheet" href="../static/tv-fx.css">
+<style>
+  @font-face { font-family: Inter; src: url(../static/inter.woff2) format('woff2'); font-weight: 100 900; }
+  html, body { margin: 0; background: #04140c; }
+  * { box-sizing: border-box; transition: none !important; animation: none !important; }
+  #art {
+    position: relative; width: 1280px; height: 700px; overflow: hidden; color: #f1f5f2;
+    font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased;
+    background: radial-gradient(1100px 620px at 50% 50%, #143524 0%, #0a1a12 55%, #040806 100%);
+  }
+  .rail {
+    position: absolute; left: 100px; top: 88px; width: 1080px; height: 524px; border-radius: 50%; padding: 16px;
+    background: linear-gradient(180deg, #2a2019, #120d09);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .65), inset 0 2px 0 rgba(255, 255, 255, .07);
+  }
+  .felt {
+    width: 100%; height: 100%; border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 45%, #1f8150 0%, #11573a 60%, #093823 100%);
+    box-shadow: inset 0 0 60px rgba(0, 0, 0, .5);
+  }
+  .seat { position: absolute; transform: translate(-50%, -50%); }
+  .seat .face { box-shadow: 0 8px 24px rgba(0, 0, 0, .55); }
+  .host .face {
+    background: radial-gradient(circle at 50% 40%, #2a9a60 0%, #15603f 55%, #0a3a25 100%);
+    box-shadow: 0 0 0 5px #f4c542, 0 10px 30px rgba(0, 0, 0, .6);
+  }
+  .tag {
+    position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); white-space: nowrap;
+    padding: 4px 11px 5px; border-radius: 7px; background: #0b1510; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .12);
+    font-weight: 900; font-size: 14px; letter-spacing: 1px; text-transform: uppercase;
+  }
+  .host .tag { bottom: -22px; padding: 6px 14px 7px; background: #f4c542; color: #16191c; box-shadow: 0 4px 12px rgba(0, 0, 0, .45); font-size: 16px; }
+  .host .tag small { display: block; font-size: 10.5px; letter-spacing: 2px; font-weight: 800; opacity: .7; text-align: center; margin-top: 1px; }
+  .center {
+    position: absolute; left: 0; right: 0; top: 212px; display: flex; flex-direction: column; align-items: center;
+  }
+  h1 {
+    margin: 0; font-weight: 900; font-size: 78px; line-height: 1; letter-spacing: -1px;
+    text-shadow: 0 4px 18px rgba(0, 0, 0, .55);
+  }
+  h1 b { color: #f4c542; }
+  h1 i { font-style: normal; color: #f4c542; font-size: 58px; vertical-align: 10px; margin-right: 14px; }
+  .board { display: flex; gap: 11px; margin: 26px 0 24px; }
+  .card {
+    width: 76px; height: 106px; border-radius: 9px; background: #fbfbf7; color: #16191c;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .5);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+  }
+  .card .r { font-size: 43px; font-weight: 900; letter-spacing: -1.5px; }
+  .card .s { font-size: 36px; margin-top: 2px; }
+  .card.h { color: #d42a2a; } .card.d { color: #1f63d6; } .card.c { color: #15874a; }
+  .line { font-weight: 700; font-size: 21px; color: #dfe9e3; letter-spacing: .2px; }
+  .line span { color: #f4c542; margin: 0 10px; }
+  .fine { margin-top: 9px; font-weight: 700; font-size: 13px; letter-spacing: 2.5px; text-transform: uppercase; color: rgba(255, 255, 255, .4); }
+</style>
+<div id="art">
+  <div class="rail"><div class="felt"></div></div>
+  <div class="center">
+    <h1><i>♠</i><b>AI</b> POKER NIGHT</h1>
+    <div class="board" id="board"></div>
+    <div class="line">Six AI players<span>·</span>Two AI commentators<span>·</span>Nonstop tournaments</div>
+    <div class="fine">Play chips only · no real money</div>
+  </div>
+</div>
+<script src="../static/tv-faces.js"></script>
+<script>
+  // Борд: стрит до туза во все четыре масти — цвета как на столе эфира.
+  const SUITS = { s: '♠', h: '♥', d: '♦', c: '♣' };
+  document.getElementById('board').innerHTML = [['A', 's'], ['K', 'h'], ['Q', 'd'], ['J', 'c'], ['10', 's']]
+    .map(([r, s]) => `<div class="card ${s}"><span class="r">${r}</span><span class="s">${SUITS[s]}</span></div>`).join('');
+
+  // Места по краю стола (центр лица), эмоция и куда смотрит — к центру.
+  const SEATS = [
+    ['hellmouth', 'Hellmouth', 390, 120, 'smug', 0.4, 0.6],
+    ['ivory', 'Ivory', 640, 88, 'neutral', 0, 0.8],
+    ['negreanoo', 'Negreanoo', 890, 120, 'happy', -0.4, 0.6],
+    ['dwarn', 'Dwarn', 390, 580, 'joy', 0.4, -0.6],
+    ['moneytaker', 'Moneytaker', 640, 612, 'nervous', 0, -0.8],
+    ['harmless', 'Harmless', 890, 580, 'smug', -0.4, -0.6],
+  ];
+  const HOSTS = [
+    ['caster', 'Norman Chatt', 'play-by-play', 150, 336, 'neutral', 0.75],
+    ['cohost', 'Kara Spott', 'analyst', 1130, 336, 'smug', 0.3],
+  ];
+  const art = document.getElementById('art');
+  const seat = (cls, key, size, x, y, tag) => {
+    const el = document.createElement('div');
+    el.className = `seat ${cls}`;
+    el.style.left = `${x}px`; el.style.top = `${y}px`;
+    const face = Faces.create(key, size);
+    el.append(face);
+    el.insertAdjacentHTML('beforeend', `<div class="tag">${tag}</div>`);
+    art.append(el);
+    return face;
+  };
+  for (const [key, name, x, y, emo, dx, dy] of SEATS) {
+    const f = seat('', key, 108, x, y, name);
+    Faces.emote(f, emo);
+    Faces.look(f, dx, dy);
+  }
+  // Комментаторы — как на аватарке канала: на сукне вместо своего фона.
+  for (const [key, name, role, x, y, emo, talk] of HOSTS) {
+    const f = seat('host', key, 196, x, y, `${name}<small>${role}</small>`);
+    const svg = f.querySelector('svg');
+    svg.firstElementChild.nextElementSibling.remove();
+    svg.lastElementChild.remove();
+    Faces.emote(f, emo);
+    Faces.talk(f, talk);
+  }
+  document.fonts.ready.then(() => { document.body.dataset.ready = '1'; });
+</script>

@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- Аватарка каналов poker_io (YouTube, Twitch, Kick): фишка стола, внутри —
+     комментатор эфира (?v=caster | cohost) или знак «io» (?v=io).
+     Рисует tools/stream-avatar.mjs → assets/stream-avatar-*.png, 800×800.
+     Площадки режут аватарку кругом: всё важное — внутри фишки. -->
+<meta charset="utf-8">
+<link rel="stylesheet" href="../static/tv-fx.css">
+<style>
+  @font-face { font-family: Inter; src: url(../static/inter.woff2) format('woff2'); font-weight: 100 900; }
+  html, body { margin: 0; background: #04140c; }
+  * { transition: none !important; animation: none !important; }
+  #art { position: relative; width: 800px; height: 800px; overflow: hidden; }
+  #art > svg, #art > .face { position: absolute; }
+  #chip { inset: 0; }
+</style>
+<div id="art">
+  <svg id="chip" viewBox="0 0 800 800" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="room" cx="50%" cy="50%" r="72%">
+        <stop offset="0" stop-color="#143524"/><stop offset=".6" stop-color="#0a1a12"/><stop offset="1" stop-color="#040806"/>
+      </radialGradient>
+      <radialGradient id="felt" cx="50%" cy="40%" r="62%">
+        <stop offset="0" stop-color="#2a9a60"/><stop offset=".55" stop-color="#15603f"/><stop offset="1" stop-color="#0a3a25"/>
+      </radialGradient>
+      <radialGradient id="rim" cx="50%" cy="38%" r="60%">
+        <stop offset="0" stop-color="#e5383b"/><stop offset="1" stop-color="#a51d24"/>
+      </radialGradient>
+    </defs>
+    <rect width="800" height="800" fill="url(#room)"/>
+    <circle cx="400" cy="408" r="390" fill="#000" opacity=".35"/>
+    <circle cx="400" cy="400" r="388" fill="url(#rim)"/>
+    <circle cx="400" cy="400" r="352" fill="none" stroke="#7d1219" stroke-width="3" stroke-dasharray="10 12" opacity=".55"/>
+    <g id="inserts" fill="#fbfbf7"></g>
+    <circle cx="400" cy="400" r="318" fill="#f4c542"/>
+    <circle cx="400" cy="400" r="318" fill="none" stroke="#b8860b" stroke-width="3"/>
+    <circle cx="400" cy="400" r="304" fill="url(#felt)"/>
+    <circle cx="400" cy="400" r="304" fill="none" stroke="#08301e" stroke-width="4" opacity=".6"/>
+    <g id="mark"></g>
+  </svg>
+</div>
+<script src="../static/tv-faces.js"></script>
+<script>
+  const v = new URLSearchParams(location.search).get('v') || 'caster';
+  const NS = 'http://www.w3.org/2000/svg';
+
+  // Вставки по краю фишки: 8 белых дуг между радиусами 324 и 384.
+  const arc = (a0, a1, r0, r1) => {
+    const p = (a, r) => `${(400 + r * Math.cos(a)).toFixed(2)} ${(400 + r * Math.sin(a)).toFixed(2)}`;
+    return `M${p(a0, r1)} A${r1} ${r1} 0 0 1 ${p(a1, r1)} L${p(a1, r0)} A${r0} ${r0} 0 0 0 ${p(a0, r0)} Z`;
+  };
+  const ins = document.getElementById('inserts');
+  for (let i = 0; i < 8; i++) {
+    const c = (i / 8) * 2 * Math.PI - Math.PI / 2 + Math.PI / 8, w = 0.2;
+    ins.insertAdjacentHTML('beforeend', `<path d="${arc(c - w, c + w, 324, 384)}"/>`);
+  }
+
+  if (v === 'io') {
+    // Знак: «io» фигурами (у Inter в static/ нет безточечной ı), точка над i — золотая пика.
+    document.getElementById('mark').innerHTML = `
+      <rect x="210" y="348" width="96" height="244" rx="10" fill="#fbfbf7"/>
+      <circle cx="468" cy="470" r="82" fill="none" stroke="#fbfbf7" stroke-width="80"/>
+      <path transform="translate(258 262) scale(2.4)" fill="#f4c542"
+            d="M0 -22 C-6 -12 -22 -6 -22 6 A10 10 0 0 0 -4 12 L-8 22 L8 22 L4 12 A10 10 0 0 0 22 6 C22 -6 6 -12 0 -22 Z"/>`;
+  } else {
+    // Комментатор эфира на сукне: говорит, смотрит в камеру.
+    const face = Faces.create(v, 640);
+    face.style.left = face.style.top = '80px';
+    const svg = face.querySelector('svg');
+    svg.firstElementChild.nextElementSibling.remove();  // свой фон портрета — сукно фишки
+    svg.lastElementChild.remove();                        // и своё кольцо
+    document.getElementById('art').appendChild(face);
+    Faces.emote(face, v === 'cohost' ? 'smug' : 'neutral');
+    Faces.talk(face, 0.75);
+    face.style.setProperty('--byl', '-4px'); face.style.setProperty('--byr', '-4px');
+    face.style.setProperty('--bal', '-6deg'); face.style.setProperty('--bar', '6deg');
+  }
+  document.fonts.ready.then(() => { document.body.dataset.ready = '1'; });
+</script>

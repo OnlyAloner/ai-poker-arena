@@ -1,0 +1,11 @@
+build*
+data
+.env
+.git
+# кабинет проекта (me → Проекты): в образ не нужен
+screens
+arch
+poll.json
+ACTIONS.md
+project.json
+.history
